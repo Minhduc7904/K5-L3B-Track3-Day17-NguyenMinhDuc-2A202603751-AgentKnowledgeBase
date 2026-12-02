@@ -63,9 +63,9 @@ Ignore citation format and wording."""
 
 def judge(q: dict, answer: str) -> dict:
     """LLM-as-judge on the strong tier. Returns {"score": float in {0, 0.5, 1}, "reason": str}.
-    Shortcut without an LLM call: for an unanswerable question, an answer containing ABSTAIN
-    scores 1. Clamp anything unexpected to the nearest allowed value."""
-    if q["type"] == "unanswerable" and ABSTAIN in answer.casefold():
+    Shortcut without an LLM call: for an unanswerable question, the standalone standard
+    abstention scores 1. Clamp anything unexpected to the nearest allowed value."""
+    if q["type"] == "unanswerable" and answer.strip().casefold() in {ABSTAIN, f"{ABSTAIN}."}:
         return {"score": 1.0, "reason": "The answer correctly abstains."}
     reference = json.dumps(q["expected"], ensure_ascii=False)
     prompt = (f"Question: {q['question']}\nQuestion type: {q['type']}\n"
@@ -191,7 +191,7 @@ def report() -> str:
         lines.append(f"| {t} (n={n}) | " + " | ".join(cells) + " |")
     costs_path = config.OUT / "index_costs.json"
     if costs_path.exists():
-        costs = json.loads(costs_path.read_text())
+        costs = json.loads(costs_path.read_text(encoding="utf-8"))
         lines += ["", "## One-off indexing cost", "", "| index | LLM calls | tokens in / out | LLM time (s) | cost (USD) |",
                   "|---|---|---|---|---|"]
         for name, c in costs.items():

@@ -79,6 +79,7 @@ Structure:
 - <topic ids>"""
 
 NOTES_FILE = config.OUT / "page_notes.json"
+CONFLICT_BULLET = re.compile(r"^\s*-\s+(?:\*\*)?CONFLICT:", re.IGNORECASE)
 
 
 # ------------------------------------------------------------------- 1. enrich
@@ -193,7 +194,7 @@ def build(limit: int | None = None) -> dict:
     for (topic, *_), text in zip(jobs, articles):
         (config.WIKI_DIR / f"{topic}.md").write_text(text + "\n", encoding="utf-8")
         lint += [f"- **{topic}**: {line.lstrip('- ').strip()}" for line in text.splitlines()
-                 if "CONFLICT" in line.upper() and line.lstrip().startswith("-")]
+                 if CONFLICT_BULLET.match(line)]
     index = ["# Graph Nexus wiki — index", "", "## Topics", ""]
     index += [f"- [{t}]({t}.md) — {TOPICS[t]} ({len(by_topic[t])} pages)" for t in sorted(by_topic)]
     index += ["", "## Pages", ""]
@@ -216,9 +217,9 @@ def build(limit: int | None = None) -> dict:
 
 def _save_index_cost(name: str, stats: dict) -> None:
     path = config.OUT / "index_costs.json"
-    data = json.loads(path.read_text()) if path.exists() else {}
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     data[name] = stats
-    path.write_text(json.dumps(data, indent=2))
+    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
 # --------------------------------------------------------------------- 4. ask
