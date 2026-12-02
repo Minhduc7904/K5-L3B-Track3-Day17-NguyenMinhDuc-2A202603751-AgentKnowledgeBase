@@ -17,7 +17,7 @@ import re
 from .crawl import load_pages
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
-_FENCE = re.compile(r"^```")
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
 def fixed_chunks(page: dict, size: int = 1200, overlap: int = 200) -> list[dict]:
@@ -45,8 +45,52 @@ def heading_chunks(page: dict, max_chars: int = 2000) -> list[dict]:
         most ~max_chars, each piece keeping the same breadcrumb.
       * Chunk text = breadcrumb + "\\n\\n" + body. Use _chunk() to build the dict.
     """
-    # Part 2 — TODO: walk the lines, track the heading path, flush a chunk per section
-    raise NotImplementedError("TODO(Part 2): walk the lines, track the heading path, flush a chunk per section")
+    if max_chars < 1:
+        raise ValueError("max_chars must be positive")
+    chunks = []
+    path: dict[int, str] = {}
+    lines: list[str] = []
+    fence = ""
+
+    def flush() -> None:
+        body = "\n".join(lines).strip()
+        if not body:
+            return
+        breadcrumb = " > ".join([page["title"], *path.values()])
+        while len(body) > max_chars:
+            boundary = body.rfind("\n\n", 0, max_chars + 1)
+            if boundary <= 0:
+                boundary = body.rfind("\n", 0, max_chars + 1)
+            if boundary <= 0:
+                boundary = max_chars
+            chunks.append(_chunk(page, len(chunks), breadcrumb, f"{breadcrumb}\n\n{body[:boundary].rstrip()}"))
+            body = body[boundary:].lstrip("\r\n")
+        if body.strip():
+            chunks.append(_chunk(page, len(chunks), breadcrumb, f"{breadcrumb}\n\n{body}"))
+
+    for line in page["markdown"].splitlines():
+        marker = _FENCE.match(line)
+        if fence:
+            lines.append(line)
+            if marker and marker[1].startswith(fence) and not marker[2].strip():
+                fence = ""
+            continue
+        if marker:
+            fence = marker[1]
+            lines.append(line)
+            continue
+        heading = _HEADING.match(line)
+        if not heading:
+            lines.append(line)
+            continue
+        flush()
+        lines.clear()
+        level = len(heading[1])
+        path = {depth: title for depth, title in path.items() if depth < level}
+        if level > 1:
+            path[level] = re.sub(r"\s+#+\s*$", "", heading[2]).strip()
+    flush()
+    return chunks
 
 
 def _chunk(page: dict, i: int, breadcrumb: str, text: str) -> dict:
